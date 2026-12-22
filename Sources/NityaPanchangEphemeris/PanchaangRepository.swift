@@ -55,6 +55,16 @@ public protocol PanchaangRepository: Sendable {
     /// the same instant everywhere.
     func fetchRashiChanges(from date: Date) async -> [RashiChange]
 
+    /// Every time one graha reaches any of `targets` (sidereal longitudes, 0–360) between two
+    /// dates, in order. A graha that turns retrograde can reach the same longitude three
+    /// times; each is reported. For one of the nine grahas only.
+    ///
+    /// The search behind `fetchRashiChanges`, for any longitude rather than a sign boundary:
+    /// it strides by the distance to the nearest target over the graha's top speed, so a year
+    /// of Saturn costs a few hundred ephemeris calls rather than one per hour.
+    func fetchLongitudeCrossings(planet: Int, targets: [Double],
+                                 from start: Date, to end: Date) async -> [LongitudeCrossing]
+
     /// Where the grahas are at one instant, rather than at a day's sunrise.
     ///
     /// `PanchangDay` reads every position at sunrise, because every panchang
@@ -96,6 +106,10 @@ public extension PanchaangRepository {
 
     /// Same no-op, for the same reason.
     func fetchRashiChanges(from date: Date) async -> [RashiChange] { [] }
+
+    /// And again.
+    func fetchLongitudeCrossings(planet: Int, targets: [Double],
+                                 from start: Date, to end: Date) async -> [LongitudeCrossing] { [] }
 
     /// Same no-op again. A caller that gets nothing back falls through to the
     /// sunrise positions on `PanchangDay`, which is what it had before.

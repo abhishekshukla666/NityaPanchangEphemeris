@@ -148,6 +148,16 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
         }
     }
 
+    public func fetchLongitudeCrossings(planet: Int, targets: [Double],
+                                        from start: Date, to end: Date) async -> [LongitudeCrossing] {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                continuation.resume(returning: computeLongitudeCrossings(
+                    planet: planet, targets: targets, from: start, to: end))
+            }
+        }
+    }
+
     /// The grahas at one instant — see the protocol for why this is not simply
     /// `fetchPanchang(...).planetPositions`.
     public func fetchPlanetPositions(at date: Date) async -> PlanetSnapshot {
@@ -206,6 +216,63 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
                                date: jdToDate(changeJD),
                                toRashi: Int(justAfter / 30.0) + 1)
         }
+    }
+
+    /// The top speed of each of the nine, degrees a day: the same table the sign-change
+    /// search strides by (`NPMaxSpeedDegreesPerDay` in SwissEphWrapper.m).
+    static let maxSpeedDegreesPerDay: [Double] = [1.05, 15.40, 0.85, 2.30, 0.26, 1.30, 0.14, 0.06, 0.06]
+
+    /// Where `longitude` stands from `target`, -180 up to 180: negative before it, positive
+    /// past it, in the direction of increasing longitude.
+    static func offset(_ longitude: Double, from target: Double) -> Double {
+        var d = (longitude - target).truncatingRemainder(dividingBy: 360)
+        if d > 180 { d -= 360 }
+        if d <= -180 { d += 360 }
+        return d
+    }
+
+    /// The crossings, by striding and then halving. A stride is the angle to the nearest
+    /// target over the graha's top speed, so no target can be passed inside one except at its
+    /// very end; a minute's floor keeps a graha sitting on a target moving. When a target's
+    /// offset changes sign across a stride, twenty-four halvings pin the instant to well under
+    /// a second, and the walk carries on from the stride's end.
+    private func computeLongitudeCrossings(planet: Int, targets: [Double],
+                                           from start: Date, to end: Date) -> [LongitudeCrossing] {
+        guard (0...8).contains(planet), !targets.isEmpty, end > start else { return [] }
+        let speed = Self.maxSpeedDegreesPerDay[planet]
+        let minute = 1.0 / 1440.0
+        func longitude(_ jd: Double) -> Double {
+            wrapper.calculatePlanetLongitude(forPlanet: Int32(planet), julianDay: jd)
+        }
+
+        var out: [LongitudeCrossing] = []
+        var jd = wrapper.getJulianDayUTC(from: start)
+        let endJD = wrapper.getJulianDayUTC(from: end)
+        var here = longitude(jd)
+        // A guard on the walk, not a description of it: a year of the Moon over 96 targets is
+        // about 50,000 strides, and nothing slower comes near.
+        for _ in 0..<200_000 where jd < endJD {
+            let nearest = targets.map { abs(Self.offset(here, from: $0)) }.min()!
+            let next = min(jd + max(nearest / speed, minute), endJD)
+            let there = longitude(next)
+            for target in targets {
+                let a = Self.offset(here, from: target)
+                let b = Self.offset(there, from: target)
+                // A sign change across a small step is a crossing; a jump between -180 and 180
+                // is the point opposite the target, and is not.
+                guard (a < 0) != (b < 0), abs(a - b) < 90 else { continue }
+                var lo = jd, hi = next
+                for _ in 0..<24 {
+                    let mid = (lo + hi) / 2
+                    if (Self.offset(longitude(mid), from: target) < 0) == (a < 0) { lo = mid } else { hi = mid }
+                }
+                out.append(LongitudeCrossing(planetID: planet, date: jdToDate(hi), target: target,
+                                             isForward: b > a))
+            }
+            jd = next
+            here = there
+        }
+        return out.sorted { $0.date < $1.date }
     }
 
     private func computeDailySummaries(from startDate: Date, to endDate: Date,

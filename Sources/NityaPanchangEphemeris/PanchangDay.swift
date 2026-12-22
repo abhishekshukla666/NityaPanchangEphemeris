@@ -93,6 +93,25 @@ public struct RashiChange: Identifiable, Sendable {
     }
 }
 
+/// A graha reaching one of a set of longitudes: a kakshya edge, or the edge of an orb around a
+/// point in a chart. The general form of a sign change, which is a crossing of a multiple of 30.
+public struct LongitudeCrossing: Sendable, Equatable {
+    public let planetID: Int
+    public let date: Date
+    /// The longitude reached, 0–360, exactly as it was asked for.
+    public let target: Double
+    /// True when the graha was moving forward (direct) through it; false when retrograde, as
+    /// Rahu and Ketu always are.
+    public let isForward: Bool
+
+    public init(planetID: Int, date: Date, target: Double, isForward: Bool) {
+        self.planetID = planetID
+        self.date = date
+        self.target = target
+        self.isForward = isForward
+    }
+}
+
 public struct PlanetPosition: Identifiable, Sendable {
     public let id: Int           // 0=Surya … 8=Ketu
     public let name: String      // "Surya"
