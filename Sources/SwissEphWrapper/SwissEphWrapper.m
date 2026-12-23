@@ -69,10 +69,13 @@
 }
 
 - (NSDictionary *)calculateSunriseSunsetForDate:(NSDate *)date latitude:(double)latitude longitude:(double)longitude {
+    NSDate *startOfLocalDay = [[NSCalendar currentCalendar] startOfDayForDate:date];
+    return [self calculateSunriseSunsetFromJulianDay:[self getJulianDayUTCFromDate:startOfLocalDay]
+                        latitude:latitude longitude:longitude];
+}
+
+- (NSDictionary *)calculateSunriseSunsetFromJulianDay:(double)dayStartJD latitude:(double)latitude longitude:(double)longitude {
     swe_set_topo(longitude, latitude, 0);
-    NSCalendar *localCalendar = [NSCalendar currentCalendar];
-    NSDate *startOfLocalDay = [localCalendar startOfDayForDate:date];
-    double jd_startOfLocalDay = [self getJulianDayUTCFromDate:startOfLocalDay];
 
     double riseTret[3]     = {0.0, 0.0, 0.0};
     double setTret[3]      = {0.0, 0.0, 0.0};
@@ -83,10 +86,10 @@
     char starname[] = "";
     double geopos[3] = {longitude, latitude, 0.0};
 
-    swe_rise_trans(jd_startOfLocalDay, SE_SUN,  starname, SEFLG_SWIEPH, SE_CALC_RISE, geopos, 0.0, 0.0, riseTret,     errorMessage);
-    swe_rise_trans(jd_startOfLocalDay, SE_SUN,  starname, SEFLG_SWIEPH, SE_CALC_SET,  geopos, 0.0, 0.0, setTret,      errorMessage);
-    swe_rise_trans(jd_startOfLocalDay, SE_MOON, starname, SEFLG_SWIEPH, SE_CALC_RISE, geopos, 0.0, 0.0, moonRiseTret, errorMessage);
-    swe_rise_trans(jd_startOfLocalDay, SE_MOON, starname, SEFLG_SWIEPH, SE_CALC_SET,  geopos, 0.0, 0.0, moonSetTret,  errorMessage);
+    swe_rise_trans(dayStartJD, SE_SUN,  starname, SEFLG_SWIEPH, SE_CALC_RISE, geopos, 0.0, 0.0, riseTret,     errorMessage);
+    swe_rise_trans(dayStartJD, SE_SUN,  starname, SEFLG_SWIEPH, SE_CALC_SET,  geopos, 0.0, 0.0, setTret,      errorMessage);
+    swe_rise_trans(dayStartJD, SE_MOON, starname, SEFLG_SWIEPH, SE_CALC_RISE, geopos, 0.0, 0.0, moonRiseTret, errorMessage);
+    swe_rise_trans(dayStartJD, SE_MOON, starname, SEFLG_SWIEPH, SE_CALC_SET,  geopos, 0.0, 0.0, moonSetTret,  errorMessage);
 
     return @{
         @"sunriseJD":  @(riseTret[0]),
@@ -97,10 +100,13 @@
 }
 
 - (NPSunTimes)calculateSunTimesForDate:(NSDate *)date latitude:(double)latitude longitude:(double)longitude {
+    NSDate *startOfLocalDay = [[NSCalendar currentCalendar] startOfDayForDate:date];
+    return [self calculateSunTimesFromJulianDay:[self getJulianDayUTCFromDate:startOfLocalDay]
+                   latitude:latitude longitude:longitude];
+}
+
+- (NPSunTimes)calculateSunTimesFromJulianDay:(double)dayStartJD latitude:(double)latitude longitude:(double)longitude {
     swe_set_topo(longitude, latitude, 0);
-    NSCalendar *localCalendar = [NSCalendar currentCalendar];
-    NSDate *startOfLocalDay = [localCalendar startOfDayForDate:date];
-    double jd_startOfLocalDay = [self getJulianDayUTCFromDate:startOfLocalDay];
 
     double riseTret[3] = {0.0, 0.0, 0.0};
     double setTret[3]  = {0.0, 0.0, 0.0};
@@ -109,8 +115,8 @@
     char starname[] = "";
     double geopos[3] = {longitude, latitude, 0.0};
 
-    swe_rise_trans(jd_startOfLocalDay, SE_SUN, starname, SEFLG_SWIEPH, SE_CALC_RISE, geopos, 0.0, 0.0, riseTret, errorMessage);
-    swe_rise_trans(jd_startOfLocalDay, SE_SUN, starname, SEFLG_SWIEPH, SE_CALC_SET,  geopos, 0.0, 0.0, setTret,  errorMessage);
+    swe_rise_trans(dayStartJD, SE_SUN, starname, SEFLG_SWIEPH, SE_CALC_RISE, geopos, 0.0, 0.0, riseTret, errorMessage);
+    swe_rise_trans(dayStartJD, SE_SUN, starname, SEFLG_SWIEPH, SE_CALC_SET,  geopos, 0.0, 0.0, setTret,  errorMessage);
 
     return (NPSunTimes){ .riseJD = riseTret[0], .setJD = setTret[0] };
 }

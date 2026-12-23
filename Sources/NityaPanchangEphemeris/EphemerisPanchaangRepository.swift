@@ -49,11 +49,25 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
     private let referenceLatitude: Double
     private let referenceLongitude: Double
 
+    /// The zone the day of `latitude` and `longitude` is cut in -- see PlaceDay. Read at each
+    /// calculation, not kept: the place can change while a repository lives.
+    private let placeZone: @Sendable () -> TimeZone
+
     public convenience init() {
         self.init(festivalReference: (Self.ujjainLatitude, Self.ujjainLongitude))
     }
 
-    init(festivalReference: (latitude: Double, longitude: Double)) {
+    /// For the place the app has set in `PlaceDay.zone`, whose clock need not be the device's.
+    /// `init()` keeps to the device's clock: a caller with a place of its own must not have its
+    /// days cut by another's.
+    public static func atPlace() -> EphemerisPanchaangRepository {
+        EphemerisPanchaangRepository(festivalReference: (ujjainLatitude, ujjainLongitude),
+                                     placeZone: { PlaceDay.zone() })
+    }
+
+    init(festivalReference: (latitude: Double, longitude: Double),
+         placeZone: @escaping @Sendable () -> TimeZone = { .current }) {
+        self.placeZone = placeZone
         referenceLatitude = festivalReference.latitude
         referenceLongitude = festivalReference.longitude
         // Enqueued, not awaited. This used to be `queue.sync`, which put the configure on the
@@ -278,22 +292,25 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
     private func computeDailySummaries(from startDate: Date, to endDate: Date,
                                         latitude: Double, longitude: Double) -> [DailyPanchangSummary] {
         let cal = Calendar.current
+        let zone = placeZone()
         var results: [DailyPanchangSummary] = []
         var current = cal.startOfDay(for: startDate)
         let end = cal.startOfDay(for: endDate)
 
         while current <= end {
-            let sunData  = wrapper.calculateSunTimes(for: current, latitude: latitude, longitude: longitude)
+            // `current` dates the day; `dayStart` is when that day begins at the place.
+            let dayStart = PlaceDay.midnight(of: current, in: zone)
+            let jdDayStart = wrapper.getJulianDayUTC(from: dayStart)
+            let sunData  = wrapper.calculateSunTimes(fromJulianDay: jdDayStart, latitude: latitude, longitude: longitude)
             let rawSunriseJD = sunData.riseJD
             let jdSunrise = rawSunriseJD > 2_400_000
                 ? rawSunriseJD
-                : wrapper.getJulianDayUTC(from: current.addingTimeInterval(6 * 3600))
+                : wrapper.getJulianDayUTC(from: dayStart.addingTimeInterval(6 * 3600))
 
             // Pradosh Vrat, decided at the caller's own location rather than
             // the fixed Ujjain reference the festival rules use: a vrat is
             // kept where the observer is. The two neighbouring days are
             // only fetched when today actually holds some Trayodashi.
-            let jdDayStart = wrapper.getJulianDayUTC(from: current)
             let ownPradoshOverlap = pradoshOverlap(jdDayStart: jdDayStart, latitude: latitude, longitude: longitude)
             var isPradoshVratDay = false
             if ownPradoshOverlap > 0 {
@@ -305,8 +322,8 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
             // Only the days a Krishna Chaturthi could touch pay for a moonrise.
             let sunriseTithiNumber = Int(wrapper.calculateTithiNumber(forJulianDay: jdSunrise))
             let isSankashti = (3...5).contains(sunriseTithiNumber)
-                && isSankashtiDay(date: current, sunriseTithi: sunriseTithiNumber,
-                                  latitude: latitude, longitude: longitude)
+                && isSankashtiDay(dayStart: dayStart, sunriseTithi: sunriseTithiNumber,
+                                  latitude: latitude, longitude: longitude, zone: zone)
 
             // Two readings, not a scan: the karana at this sunrise and at the
             // next bound every karana the day touches — see isVishti(between:and:).
@@ -336,10 +353,13 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
     }
 
     private func computePanchang(for date: Date, latitude: Double, longitude: Double) -> PanchangDay {
-        let dayStart = Calendar.current.startOfDay(for: date)
+        let zone = placeZone()
+        let placeCalendar = PlaceDay.calendar(in: zone)
+        let dayStart = PlaceDay.midnight(of: date, in: zone)
 
         // Sunrise must be computed first — all panchang limbs are evaluated at sunrise
-        let sunData    = wrapper.calculateSunriseSunset(for: dayStart, latitude: latitude, longitude: longitude)
+        let sunData    = wrapper.calculateSunriseSunset(fromJulianDay: wrapper.getJulianDayUTC(from: dayStart),
+                                                        latitude: latitude, longitude: longitude)
         let sunriseJD  = sunData["sunriseJD"]  as? Double ?? 0
         let sunsetJD   = sunData["sunsetJD"]   as? Double ?? 0
         let moonriseJD = sunData["moonriseJD"] as? Double ?? 0
@@ -383,7 +403,7 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
         let amantaMonthNum  = wrapper.calculateAmantaMonth(forJulianDay: refJD)
         let amantaMonthName = PanchaangHelper.getLunarMonthName(Int(amantaMonthNum), isAdhik: isAdhikAmanta)
 
-        let weekday = Calendar.current.component(.weekday, from: dayStart)
+        let weekday = placeCalendar.component(.weekday, from: dayStart)
         let mData   = wrapper.calculateMuhurats(withSunrise: sunriseJD, sunset: sunsetJD, weekday: Int32(weekday))
 
         func jdTime(_ key: String) -> Date { jdToDate(mData[key] as? Double ?? 0) }
@@ -443,8 +463,9 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
                            type: chaughariyaTypes[nameIdx])
         }
 
-        let nextDayStart  = Calendar.current.date(byAdding: .day, value: 1, to: dayStart)!
-        let nextSunData   = wrapper.calculateSunTimes(for: nextDayStart, latitude: latitude, longitude: longitude)
+        let nextDayStart  = placeCalendar.date(byAdding: .day, value: 1, to: dayStart)!
+        let nextSunData   = wrapper.calculateSunTimes(fromJulianDay: wrapper.getJulianDayUTC(from: nextDayStart),
+                                                       latitude: latitude, longitude: longitude)
         let nextSunriseJD = nextSunData.riseJD
         let nightStarts   = [5, 1, 4, 0, 3, 6, 2]
         let nightSegLen   = max(nextSunriseJD - sunsetJD, 1.0 / 1440.0) / 8.0
@@ -511,7 +532,7 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
         }
 
         return PanchangDay(
-            date:              date,
+            date:              PlaceDay.anchor(date, in: zone),
             lunarMonth:        monthName,
             lunarMonthNumber:  Int(monthNum),
             isAdhikMaas:       isAdhik,
@@ -533,7 +554,7 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
             // sunrise.
             karana:            MinorLimb(name: PanchaangHelper.getKaranaName(karanaNum),
                                          endTime: karanaPeriods.first?.endTime),
-            vara:              PanchaangHelper.getVaraName(for: dayStart),
+            vara:              PanchaangHelper.getVaraName(for: date),
             moonRashi:         moonRashi,
             moonRashiNumber:   rashiNum,
             muhurats:          muhurats,
@@ -883,7 +904,9 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
     // Kaal window (see isPradoshDay below) rather than a sunrise reading —
     // the calendar's trident cannot be derived from the sunrise tithi alone.
     private func computeMonthTithis(year: Int, month: Int, latitude: Double, longitude: Double) -> [Int: MonthDayTithis] {
-        let cal = Calendar.current
+        // The month is asked for by number, so the whole of it can be read on the place's clock.
+        let zone = placeZone()
+        let cal = PlaceDay.calendar(in: zone)
         let comps = DateComponents(year: year, month: month, day: 1)
         guard let first = cal.date(from: comps),
               let count = cal.range(of: .day, in: .month, for: first)?.count else { return [:] }
@@ -904,7 +927,7 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
         for i in 0...(count + 2) {
             guard let date = cal.date(byAdding: .day, value: i - 1, to: first) else { continue }
             let jd        = wrapper.getJulianDayUTC(from: date)
-            let sunData   = wrapper.calculateSunTimes(for: date, latitude: latitude, longitude: longitude)
+            let sunData   = wrapper.calculateSunTimes(fromJulianDay: jd, latitude: latitude, longitude: longitude)
             sunrises[i] = sunData.riseJD > 2_400_000 ? sunData.riseJD : jd
             sunsets[i]  = sunData.setJD
         }
@@ -936,8 +959,8 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
 
             let dayDate = cal.date(byAdding: .day, value: day - 1, to: first)
             let isSankashti = (3...5).contains(tithi) && dayDate.map {
-                isSankashtiDay(date: $0, sunriseTithi: tithi,
-                               latitude: latitude, longitude: longitude)
+                isSankashtiDay(dayStart: $0, sunriseTithi: tithi,
+                               latitude: latitude, longitude: longitude, zone: zone)
             } ?? false
 
             results[day] = MonthDayTithis(
@@ -1574,11 +1597,9 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
 
     /// `trayodashiMinutesInPradosh` for the day starting at `jdDayStart`.
     private func pradoshOverlap(jdDayStart: Double, latitude: Double, longitude: Double) -> Int {
-        let dayStart = jdToDate(jdDayStart)
-        let sunData = wrapper.calculateSunTimes(for: dayStart, latitude: latitude, longitude: longitude)
+        let sunData = wrapper.calculateSunTimes(fromJulianDay: jdDayStart, latitude: latitude, longitude: longitude)
         let sunsetJD = sunData.setJD
-        let nextDayStart = jdToDate(jdDayStart + 1.0)
-        let nextSunData = wrapper.calculateSunTimes(for: nextDayStart, latitude: latitude, longitude: longitude)
+        let nextSunData = wrapper.calculateSunTimes(fromJulianDay: jdDayStart + 1.0, latitude: latitude, longitude: longitude)
         let nextSunriseJD = nextSunData.riseJD
         return trayodashiMinutesInPradosh(sunsetJD: sunsetJD, nextSunriseJD: nextSunriseJD)
     }
@@ -1595,8 +1616,9 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
     /// Moonrise is the expensive half of a rise/set search — about 60% of it,
     /// which is why every other caller here uses the sun-only variant — so this
     /// is asked only of the two or three days a month that can possibly qualify.
-    private func chaturthiAtMoonrise(on date: Date, latitude: Double, longitude: Double) -> Bool {
-        let times = wrapper.calculateSunriseSunset(for: date, latitude: latitude, longitude: longitude)
+    private func chaturthiAtMoonrise(dayStart: Date, latitude: Double, longitude: Double) -> Bool {
+        let times = wrapper.calculateSunriseSunset(fromJulianDay: wrapper.getJulianDayUTC(from: dayStart),
+                                                   latitude: latitude, longitude: longitude)
         guard let moonriseJD = times["moonriseJD"] as? Double, moonriseJD > 2_400_000 else { return false }
         return Int(wrapper.calculateTithiNumber(forJulianDay: moonriseJD)) == 4
     }
@@ -1618,10 +1640,10 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
     /// That tie-break is reasoned rather than sourced — unlike Ekadashi's
     /// Dashami-viddha rule, which the tradition states outright — so it is
     /// worth checking against a published panchang.
-    private func isSankashtiDay(date: Date, sunriseTithi: Int,
-                                latitude: Double, longitude: Double) -> Bool {
-        let cal = Calendar.current
-        guard chaturthiAtMoonrise(on: date, latitude: latitude, longitude: longitude) else {
+    private func isSankashtiDay(dayStart date: Date, sunriseTithi: Int,
+                                latitude: Double, longitude: Double, zone: TimeZone) -> Bool {
+        let cal = PlaceDay.calendar(in: zone)
+        guard chaturthiAtMoonrise(dayStart: date, latitude: latitude, longitude: longitude) else {
             // A Chaturthi can reach no moonrise at all. Moonrise runs about an
             // hour later each night while a tithi averages under twenty-four
             // hours, so one that begins just after an evening's moonrise can end
@@ -1639,11 +1661,11 @@ public final class EphemerisPanchaangRepository: PanchaangRepository, @unchecked
             // take a day the moonrise rule has already given to another.
             guard sunriseTithi == 4 else { return false }
             guard let previous = cal.date(byAdding: .day, value: -1, to: date) else { return true }
-            return !chaturthiAtMoonrise(on: previous, latitude: latitude, longitude: longitude)
+            return !chaturthiAtMoonrise(dayStart: previous, latitude: latitude, longitude: longitude)
         }
         guard sunriseTithi != 4 else { return true }
         guard let next = cal.date(byAdding: .day, value: 1, to: date) else { return true }
-        return !chaturthiAtMoonrise(on: next, latitude: latitude, longitude: longitude)
+        return !chaturthiAtMoonrise(dayStart: next, latitude: latitude, longitude: longitude)
     }
 
     /// Minutes of `tithi` falling inside the Pradosh Kaal window of the day

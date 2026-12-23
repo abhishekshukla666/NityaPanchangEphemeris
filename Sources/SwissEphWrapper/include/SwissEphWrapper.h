@@ -26,6 +26,14 @@ typedef struct {
                                        latitude:(double)latitude
                                       longitude:(double)longitude;
 
+/// The same, for the day that begins at `dayStartJD`: the first of each after that instant.
+///
+/// The ...ForDate: methods begin the day at the DEVICE's midnight, whatever date they are given,
+/// which is right only for a place on the device's clock. A place's own day is asked for here.
+- (NSDictionary *)calculateSunriseSunsetFromJulianDay:(double)dayStartJD
+                                             latitude:(double)latitude
+                                            longitude:(double)longitude;
+
 /// Sunrise and sunset only — no moon.
 ///
 /// calculateSunriseSunsetForDate issues four swe_rise_trans searches, and the
@@ -36,6 +44,11 @@ typedef struct {
 - (NPSunTimes)calculateSunTimesForDate:(NSDate *)date
                               latitude:(double)latitude
                              longitude:(double)longitude;
+
+/// See calculateSunriseSunsetFromJulianDay.
+- (NPSunTimes)calculateSunTimesFromJulianDay:(double)dayStartJD
+                                    latitude:(double)latitude
+                                   longitude:(double)longitude;
 
 /// Solar month (Saura Mana): Sun's current sidereal rashi → 1–12 (Chaitra=1…Phalguna=12).
 - (int)calculateLunarMonthForJulianDay:(double)jd;
