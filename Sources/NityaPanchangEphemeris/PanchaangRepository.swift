@@ -15,7 +15,8 @@ public protocol PanchaangRepository: Sendable {
     /// Tithi number (1–30) for every day of a calendar month, evaluated at local sunrise.
     func fetchMonthTithis(year: Int, month: Int, latitude: Double, longitude: Double) async -> [Int: MonthDayTithis]
 
-    /// All festivals whose Panchang-derived date falls between startDate and endDate.
+    /// All festivals whose Panchang-derived date falls between startDate and endDate, on the
+    /// dates India keeps them.
     func fetchFestivals(from startDate: Date, to endDate: Date) async -> [HinduFestival]
 
     /// The same, for a chosen Ekadashi tradition. Only the Ekadashi dates
@@ -26,6 +27,12 @@ public protocol PanchaangRepository: Sendable {
     /// The same, with an Ekadashi the two traditions date apart on both its days -- see
     /// EkadashiDating.
     func fetchFestivals(from startDate: Date, to endDate: Date,
+                        ekadashis: EkadashiDating) async -> [HinduFestival]
+
+    /// The same, as they are kept at the reader's own place. Inside India these are the national
+    /// dates the calls above give; elsewhere they can be a day either side, as a panchang
+    /// published for that city has them.
+    func fetchFestivals(from startDate: Date, to endDate: Date, latitude: Double, longitude: Double,
                         ekadashis: EkadashiDating) async -> [HinduFestival]
 
     /// Moon nakshatra/pada/rashi + Mars rashi + Lagna rashi for an arbitrary birth
@@ -135,5 +142,11 @@ public extension PanchaangRepository {
         case .tradition(let t): await fetchFestivals(from: startDate, to: endDate, tradition: t)
         case .both: await fetchFestivals(from: startDate, to: endDate)
         }
+    }
+
+    /// And conformers that know no places answer with India's dates.
+    func fetchFestivals(from startDate: Date, to endDate: Date, latitude: Double, longitude: Double,
+                        ekadashis: EkadashiDating) async -> [HinduFestival] {
+        await fetchFestivals(from: startDate, to: endDate, ekadashis: ekadashis)
     }
 }

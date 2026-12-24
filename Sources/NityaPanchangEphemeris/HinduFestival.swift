@@ -109,14 +109,18 @@ public struct FestivalRule: Sendable {
     ///
     /// Varalakshmi Vratam is the Friday before Shravana Purnima, which is not
     /// a tithi at all — it is whichever tithi that Friday happens to land on.
-    /// Pairing a range with `weekday` expresses it exactly: the Friday whose
-    /// tithi falls in the week before the full moon, and there is only ever one.
+    /// Pairing a range with `weekday` expresses it: the last Friday up to the full
+    /// moon, itself included. Two can fall in the range, and it is the later one.
     public var tithiUpperBound: Int?
 
     /// Gregorian weekday (1 = Sunday, as `Calendar.component(.weekday:)`
     /// reports it) the day must fall on, when the observance is defined by the
     /// weekday rather than by the tithi alone.
     public var weekday: Int?
+
+    /// Kept in the Adhik month when the year has one of this month, not in the month proper.
+    /// Ganga Dussehra is the case: in 2026, with two Jyeshthas, it is 25 May and not 24 June.
+    public var prefersAdhikMonth: Bool = false
 
     /// A vriddhi Ekadashi — one whose tithi is current at two consecutive
     /// sunrises — is kept on the **second** day, not the first.
@@ -139,7 +143,8 @@ public struct FestivalRule: Sendable {
     public init(name: String, emoji: String, lunarMonth: Int, tithiNumber: Int,
                 hasIcon: Bool = false, observationTime: ObservationTime = .sunrise,
                 regions: FestivalRegion = .all,
-                tithiUpperBound: Int? = nil, weekday: Int? = nil) {
+                tithiUpperBound: Int? = nil, weekday: Int? = nil,
+                prefersAdhikMonth: Bool = false) {
         self.name = name
         self.emoji = emoji
         self.lunarMonth = lunarMonth
@@ -149,6 +154,7 @@ public struct FestivalRule: Sendable {
         self.regions = regions
         self.tithiUpperBound = tithiUpperBound
         self.weekday = weekday
+        self.prefersAdhikMonth = prefersAdhikMonth
     }
 
     /// Whether `tithi` satisfies this rule, single value or range.
@@ -287,9 +293,14 @@ public let panIndianFestivalRules: [FestivalRule] = [
     FestivalRule(name: "Surdas Jayanti",        emoji: "🎵", lunarMonth: 2, tithiNumber: 20),
 
     // ── Jyeshtha (3) ──────────────────────────────────────────────────────────
-    FestivalRule(name: "Vat Savitri Vrat",     emoji: "🌳", lunarMonth: 3,  tithiNumber: 15),
-    FestivalRule(name: "Ganga Dussehra",       emoji: "🌊", lunarMonth: 3,  tithiNumber: 25),
-    FestivalRule(name: "Vat Savitri Purnima",  emoji: "🌳", lunarMonth: 3,  tithiNumber: 30),
+    // Both Vat vrats are dated by the tithi at midday, as published: in 2025 on 26 May and
+    // 10 June, each a day before the sunrise that first holds the tithi.
+    FestivalRule(name: "Vat Savitri Vrat",     emoji: "🌳", lunarMonth: 3,  tithiNumber: 15,
+                 observationTime: .madhyahna),
+    FestivalRule(name: "Ganga Dussehra",       emoji: "🌊", lunarMonth: 3,  tithiNumber: 25,
+                 prefersAdhikMonth: true),
+    FestivalRule(name: "Vat Savitri Purnima",  emoji: "🌳", lunarMonth: 3,  tithiNumber: 30,
+                 observationTime: .madhyahna),
 
     // ── Ashadha (4) ───────────────────────────────────────────────────────────
     FestivalRule(
@@ -593,11 +604,10 @@ public let regionalFestivalRules: [FestivalRule] = [
     FestivalRule(name: "Subrahmanya Shashti", emoji: "🐍", lunarMonth: 9, tithiNumber: 21, regions: .karnataka),
 
     // ── Shared by both southern calendars ─────────────────────────────────
-    // Varalakshmi Vratam is the Friday before Shravana Purnima, so it is dated
-    // by weekday rather than by tithi — the range is the week that precedes the
-    // full moon, and exactly one Friday falls inside it.
+    // Varalakshmi Vratam is the last Friday up to Shravana Purnima, so it is dated
+    // by weekday rather than by tithi — see FestivalCalendar.addWeekdayFestivals.
     FestivalRule(name: "Varalakshmi Vratam", emoji: "🪷", lunarMonth: 5,
-                 tithiNumber: 23, regions: .south, tithiUpperBound: 29, weekday: 6),
+                 tithiNumber: 23, regions: .south, tithiUpperBound: 30, weekday: 6),
     // Vaikuntha Ekadashi is the Mokshada Ekadashi of Margashirsha under the
     // name the south keeps it by, and the one day of the year the Vaikuntha
     // Dwara is opened.

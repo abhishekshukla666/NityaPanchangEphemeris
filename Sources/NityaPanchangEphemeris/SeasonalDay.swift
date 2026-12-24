@@ -84,8 +84,8 @@ public extension PanchaangRepository {
     /// month a reader is shown: an Amanta reader's Ritu turns at the new moon,
     /// a Purnimanta reader's at the full moon. (`.purnimanta` gives exactly the
     /// Ritu the Panchang app has always shown.) Months and tithis are read at
-    /// sunrise where the reader is; the vrat and Chaturmas dates come from the
-    /// festival list, which dates them nationally, as a printed calendar does.
+    /// sunrise where the reader is, and the vrat and Chaturmas dates come from the
+    /// festival list for the same place.
     ///
     /// Nil when the repository can't answer — a test double with no summaries,
     /// or a fixture built before `amantaMonth` existed asked for Amanta.
@@ -120,7 +120,8 @@ public extension PanchaangRepository {
 
         // Navratri runs up to ten days, so twelve either side holds both its
         // first day and its Navami whenever `day` is inside one.
-        let festivals = await fetchFestivals(from: offset(-12), to: offset(12), tradition: tradition)
+        let festivals = await fetchFestivals(from: offset(-12), to: offset(12), latitude: latitude, longitude: longitude,
+                                             ekadashis: .tradition(tradition))
         func dates(_ name: String) -> [Date] { festivals.filter { $0.name == name }.map { cal.startOfDay(for: $0.date) } }
 
         return SeasonalDay(ritu: thisRitu,

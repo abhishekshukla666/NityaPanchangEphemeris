@@ -163,7 +163,8 @@ final class EkadashiTraditionTests: XCTestCase {
     ]
 
     /// The engine dated for New Delhi, where the published lists are computed.
-    private let delhi = EphemerisPanchaangRepository(festivalReference: (28.6358, 77.2245))
+    private let delhi = EphemerisPanchaangRepository(
+        festivalReference: FestivalPlace(latitude: 28.6358, longitude: 77.2245, zone: FestivalPlace.india.zone))
 
     private func ekadashiDays(_ tradition: EkadashiTradition) async -> [String] {
         let names = Set(PanchaangHelper.shuklaEkadashiNames + PanchaangHelper.krishnaEkadashiNames

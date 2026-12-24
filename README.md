@@ -49,9 +49,15 @@ protocol PanchaangRepository: Sendable {
     func fetchPanchang(for date: Date, latitude: Double, longitude: Double) async -> PanchangDay
     func fetchMonthTithis(year: Int, month: Int, latitude: Double, longitude: Double) async -> [Int: Int]
     func fetchFestivals(from startDate: Date, to endDate: Date) async -> [HinduFestival]
+    func fetchFestivals(from startDate: Date, to endDate: Date, latitude: Double, longitude: Double,
+                        ekadashis: EkadashiDating) async -> [HinduFestival]
     func fetchBirthChart(for date: Date, latitude: Double, longitude: Double) async -> BirthChart
 }
 ```
+
+Without a place, festivals come on India's dates. With one, they are dated for that place: a
+festival is kept on the day whose sunrise, midday, dusk or midnight holds its tithi, and that can
+be another day in New York. Inside India the two are the same.
 
 For a food or wellness app, one call gives the season and the sacred calendar for a day: the
 Ritu (shifted six months south of the equator), the month in the reader's Amanta or

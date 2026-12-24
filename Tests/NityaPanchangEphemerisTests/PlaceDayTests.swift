@@ -24,7 +24,7 @@ final class PlaceDayTests: XCTestCase {
     private func repository(_ place: Place) -> EphemerisPanchaangRepository {
         let zone = place.zone
         return EphemerisPanchaangRepository(
-            festivalReference: (EphemerisPanchaangRepository.ujjainLatitude, EphemerisPanchaangRepository.ujjainLongitude),
+            festivalReference: .india,
             placeZone: { zone })
     }
 
